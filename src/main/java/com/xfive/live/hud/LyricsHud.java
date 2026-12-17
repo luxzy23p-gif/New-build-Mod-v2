@@ -8,7 +8,7 @@ import com.xfive.live.render.Glass;
 import com.xfive.live.render.GlassPanelRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 
 /**
  * HUD lirik: baris sebelumnya, baris aktif (disorot), dan baris berikutnya.
@@ -36,7 +36,7 @@ public final class LyricsHud {
         return new int[] {(sw - WIDTH) / 2, presetBaseY(c, sh) - 6, WIDTH, h};
     }
 
-    public static void render(GuiGraphicsExtractor g) {
+    public static void render(GuiGraphics g) {
         XFiveConfig c = XFiveLiveClient.CONFIG;
         if (!c.enableLyrics) {
             return;
@@ -95,7 +95,7 @@ public final class LyricsHud {
     }
 
     /** Kapsul kaca gelap di belakang lirik supaya terbaca di atas dunia Minecraft yang ramai. */
-    private static void drawBubble(GuiGraphicsExtractor g, Font font, XFiveConfig c, LyricsManager ly, int idx, int cx,
+    private static void drawBubble(GuiGraphics g, Font font, XFiveConfig c, LyricsManager ly, int idx, int cx,
                                    int baseY, int lineH, int sw, float alpha, int accent) {
         int textW = Math.max(60, GlassPanelRenderer.width(font, ly.textAt(idx)));
         int top = c.lyricsPreview ? baseY : baseY + lineH;
@@ -115,7 +115,7 @@ public final class LyricsHud {
     }
 
     /** Beberapa detik pertama lagu: beri tahu status lirik (sedang dicari, atau kenapa tidak ada). */
-    private static void renderNote(GuiGraphicsExtractor g, XFiveConfig c) {
+    private static void renderNote(GuiGraphics g, XFiveConfig c) {
         if (!c.autoLyrics && XFiveLiveClient.lyricsNote().isEmpty()) {
             return;
         }
@@ -153,7 +153,7 @@ public final class LyricsHud {
     }
 
     /** Baris aktif dengan animasi masuk dan sorot karaoke. Semua murni fill/teks, tanpa shader. */
-    private static void drawActive(GuiGraphicsExtractor g, Font font, String full, int cx, int y, int hl,
+    private static void drawActive(GuiGraphics g, Font font, String full, int cx, int y, int hl,
                                    XFiveConfig c, long since, long dur) {
         if (full == null || full.isEmpty()) {
             return;
@@ -199,10 +199,10 @@ public final class LyricsHud {
         int ty = y + Math.round(dy);
         boolean pop = scale != 1f;
         if (pop) {
-            g.pose().pushMatrix();
-            g.pose().translate((float) cx, (float) (ty + 4));
-            g.pose().scale(scale, scale);
-            g.pose().translate((float) -cx, (float) -(ty + 4));
+            g.pose().pushPose();
+            g.pose().translate((float) cx, (float) (ty + 4), 0f);
+            g.pose().scale(scale, scale, 1f);
+            g.pose().translate((float) -cx, (float) -(ty + 4), 0f);
         }
         if (c.lyricsKaraoke) {
             int dim = Glass.mix(0xFF000000 | 0x9AA3B5, 0xFF000000 | hl, 0.30f) & 0xFFFFFF;
@@ -215,12 +215,12 @@ public final class LyricsHud {
             GlassPanelRenderer.textAlpha(g, font, shown, x, ty, hl, alpha);
         }
         if (pop) {
-            g.pose().popMatrix();
+            g.pose().popPose();
         }
     }
 
     /** Animasi gelombang: huruf jatuh masuk satu per satu. Hanya dipakai sebentar saat baris baru muncul. */
-    private static void drawWave(GuiGraphicsExtractor g, Font font, String full, int cx, int y, int hl, long since) {
+    private static void drawWave(GuiGraphics g, Font font, String full, int cx, int y, int hl, long since) {
         int x0 = cx - GlassPanelRenderer.width(font, full) / 2;
         int n = full.length();
         for (int i = 0; i < n; i++) {
@@ -239,7 +239,7 @@ public final class LyricsHud {
     }
 
     /** Tiga titik yang terisi satu per satu selama jeda instrumental. */
-    private static void drawCountdown(GuiGraphicsExtractor g, int cx, int y, int hl, float progress) {
+    private static void drawCountdown(GuiGraphics g, int cx, int y, int hl, float progress) {
         int size = 5;
         int gap = 5;
         int total = 3 * size + 2 * gap;
@@ -254,7 +254,7 @@ public final class LyricsHud {
         }
     }
 
-    private static void drawCentered(GuiGraphicsExtractor g, Font font, String s, int cx, int y, int rgb) {
+    private static void drawCentered(GuiGraphics g, Font font, String s, int cx, int y, int rgb) {
         if (s == null || s.isEmpty()) {
             return;
         }

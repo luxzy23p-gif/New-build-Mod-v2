@@ -17,10 +17,9 @@ import com.xfive.live.render.Glass;
 import com.xfive.live.render.GlassPanelRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.opengl.GL11;
@@ -486,8 +485,7 @@ public final class ControlCenterScreen extends Screen {
         return false;
     }
 
-    @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    private void drawBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         // Latar sederhana (tanpa blur bawaan Minecraft) supaya ringan di HP.
         float a = (hudEditMode ? 0.20f : 0.55f) * backdropAlpha();
         g.fill(0, 0, width, height, GlassPanelRenderer.argb(0x000000, a));
@@ -508,7 +506,7 @@ public final class ControlCenterScreen extends Screen {
     /** Ikon bitmap digambar dari persegi gabungan (dihitung sekali per ikon), bukan baris demi baris. */
     private static final java.util.Map<String[], int[]> ICON_RECTS = new java.util.IdentityHashMap<>();
 
-    private static void icon(GuiGraphicsExtractor g, String[] bmp, int x, int y, int color) {
+    private static void icon(GuiGraphics g, String[] bmp, int x, int y, int color) {
         int[] rects = ICON_RECTS.get(bmp);
         if (rects == null) {
             rects = iconRects(bmp);
@@ -569,14 +567,14 @@ public final class ControlCenterScreen extends Screen {
         return true;
     }
 
-    private static void triRight(GuiGraphicsExtractor g, int x, int y, int h, int color) {
+    private static void triRight(GuiGraphics g, int x, int y, int h, int color) {
         for (int i = 0; i < h; i++) {
             int w = Math.min(i, h - 1 - i) + 1;
             g.fill(x, y + i, x + w, y + i + 1, color);
         }
     }
 
-    private static void triLeft(GuiGraphicsExtractor g, int x, int y, int h, int w0, int color) {
+    private static void triLeft(GuiGraphics g, int x, int y, int h, int w0, int color) {
         for (int i = 0; i < h; i++) {
             int w = Math.min(i, h - 1 - i) + 1;
             g.fill(x + w0 - w, y + i, x + w0, y + i + 1, color);
@@ -588,12 +586,12 @@ public final class ControlCenterScreen extends Screen {
         return GlassPanelRenderer.accent(XFiveLiveClient.CONFIG.theme);
     }
 
-    private static void bigText(GuiGraphicsExtractor g, Font font, String s, int x, int y, int rgb, float scale) {
-        g.pose().pushMatrix();
-        g.pose().translate((float) x, (float) y);
-        g.pose().scale(scale, scale);
+    private static void bigText(GuiGraphics g, Font font, String s, int x, int y, int rgb, float scale) {
+        g.pose().pushPose();
+        g.pose().translate((float) x, (float) y, 0f);
+        g.pose().scale(scale, scale, 1f);
         GlassPanelRenderer.text(g, font, s, 0, 0, rgb);
-        g.pose().popMatrix();
+        g.pose().popPose();
     }
 
     private static String userName() {
@@ -618,7 +616,8 @@ public final class ControlCenterScreen extends Screen {
     // =====================================================================
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        drawBackground(g, mouseX, mouseY, partialTick); // di 1.20.1 latar digambar sendiri oleh layar
         layout();
         Font font = GlassPanelRenderer.font();
 
@@ -632,10 +631,10 @@ public final class ControlCenterScreen extends Screen {
         if (anim) {
             float cx = px + pw / 2f;
             float cy = py + ph / 2f;
-            g.pose().pushMatrix();
-            g.pose().translate(cx, cy);
-            g.pose().scale(s, s);
-            g.pose().translate(-cx, -cy);
+            g.pose().pushPose();
+            g.pose().translate(cx, cy, 0f);
+            g.pose().scale(s, s, 1f);
+            g.pose().translate(-cx, -cy, 0f);
         }
 
         int accent = accent();
@@ -648,8 +647,8 @@ public final class ControlCenterScreen extends Screen {
         double pt = Math.min(1.0, (System.nanoTime() - pageNanos) / 1_000_000_000.0 / 0.22);
         int slide = animOn() ? (int) Math.round((1.0 - pt) * (1.0 - pt) * 8.0) : 0;
         if (slide != 0) {
-            g.pose().pushMatrix();
-            g.pose().translate(0f, (float) slide);
+            g.pose().pushPose();
+            g.pose().translate(0f, (float) slide, 0f);
         }
         boolean clip = !anim;
         switch (page) {
@@ -674,18 +673,18 @@ public final class ControlCenterScreen extends Screen {
             default -> drawItems(g, font, accent, mouseX, mouseY, clip);
         }
         if (slide != 0) {
-            g.pose().popMatrix();
+            g.pose().popPose();
         }
 
         drawPlayer(g, font, accent, mouseX, mouseY);
-        super.extractRenderState(g, mouseX, mouseY, partialTick); // kotak teks (EditBox)
+        super.render(g, mouseX, mouseY, partialTick); // kotak teks (EditBox)
 
         if (anim) {
-            g.pose().popMatrix();
+            g.pose().popPose();
         }
     }
 
-    private void drawPanel(GuiGraphicsExtractor g, int accent) {
+    private void drawPanel(GuiGraphics g, int accent) {
         XFiveConfig c = XFiveLiveClient.CONFIG;
         float alpha = 0.55f + 0.40f * Math.max(0f, Math.min(1f, c.customTransparency));
         if ("dark_music".equals(c.themeStyle)) {
@@ -706,11 +705,11 @@ public final class ControlCenterScreen extends Screen {
 
     // ---------- sidebar ----------
 
-    private void label(GuiGraphicsExtractor g, Font font, String text, int x, int y) {
+    private void label(GuiGraphics g, Font font, String text, int x, int y) {
         GlassPanelRenderer.text(g, font, text, x, y, 0x8F96A6);
     }
 
-    private void drawSidebar(GuiGraphicsExtractor g, Font font, int accent, int mx, int my) {
+    private void drawSidebar(GuiGraphics g, Font font, int accent, int mx, int my) {
         int sx = px + 8;
         int sy = py + 8;
         int sh = ph - 16;
@@ -831,7 +830,7 @@ public final class ControlCenterScreen extends Screen {
         }
     }
 
-    private void drawHeader(GuiGraphicsExtractor g, Font font, int accent, int mx, int my) {
+    private void drawHeader(GuiGraphics g, Font font, int accent, int mx, int my) {
         int titleY = py + 10;
         bigText(g, font, page.title, x0, titleY, 0xFFFFFF, 1.5f);
         int rightLimit = isListPage() && showFilter() ? filterRect()[0] - 8 : closeRect()[0] - 8;
@@ -861,7 +860,7 @@ public final class ControlCenterScreen extends Screen {
         }
     }
 
-    private void pill(GuiGraphicsExtractor g, Font font, int[] r, String label, boolean selected, boolean hov,
+    private void pill(GuiGraphics g, Font font, int[] r, String label, boolean selected, boolean hov,
                       int accent) {
         Glass.roundRect(g, r[0], r[1], r[2], r[3], r[3] / 2,
                 selected ? a(accent, 0.95f) : a(0xFFFFFF, hov ? 0.16f : 0.09f));
@@ -869,7 +868,7 @@ public final class ControlCenterScreen extends Screen {
         GlassPanelRenderer.text(g, font, label, r[0] + (r[2] - w) / 2, r[1] + (r[3] - 9) / 2, 0xFFFFFF);
     }
 
-    private void drawSubRow(GuiGraphicsExtractor g, Font font, int accent, int mx, int my) {
+    private void drawSubRow(GuiGraphics g, Font font, int accent, int mx, int my) {
         if (page == Page.SETTINGS) {
             int[][] tr = tabRects();
             Tab[] tabs = Tab.values();
@@ -1162,7 +1161,7 @@ public final class ControlCenterScreen extends Screen {
         }
     }
 
-    private void drawItems(GuiGraphicsExtractor g, Font font, int accent, int mx, int my, boolean clip) {
+    private void drawItems(GuiGraphics g, Font font, int accent, int mx, int my, boolean clip) {
         ensureItems();
         refreshCurrentKeys();
         int top = listTop();
@@ -1212,7 +1211,7 @@ public final class ControlCenterScreen extends Screen {
         }
     }
 
-    private void drawItemRow(GuiGraphicsExtractor g, Font font, int accent, Item it, int i, int y, int mx, int my,
+    private void drawItemRow(GuiGraphics g, Font font, int accent, Item it, int i, int y, int mx, int my,
                              int top, int bot, boolean playing, double time) {
         boolean cur = isCurrent(it);
         boolean hov = in(mx, my, x0, y, x1 - x0, ROW_H) && my >= top && my < bot;
@@ -1257,7 +1256,7 @@ public final class ControlCenterScreen extends Screen {
         return x1 - 8 - timeW - (timeW > 0 ? 8 : 0) - 9;
     }
 
-    private void drawGrid(GuiGraphicsExtractor g, Font font, int accent, int mx, int my, boolean clip, int top, int bot,
+    private void drawGrid(GuiGraphics g, Font font, int accent, int mx, int my, boolean clip, int top, int bot,
                           boolean playing, double time) {
         int n = gridCols();
         int cw = gridCardW();
@@ -1379,7 +1378,7 @@ public final class ControlCenterScreen extends Screen {
         return Math.max(0, total - (contentBot() - contentTop()));
     }
 
-    private void drawHome(GuiGraphicsExtractor g, Font font, int accent, int mx, int my, boolean clip) {
+    private void drawHome(GuiGraphics g, Font font, int accent, int mx, int my, boolean clip) {
         songScroll = Math.max(0, Math.min(maxHomeScroll(), songScroll));
         int base = contentTop() - (int) Math.round(songScroll);
         int top = contentTop();
@@ -1523,7 +1522,7 @@ public final class ControlCenterScreen extends Screen {
         }
     }
 
-    private void drawPlayer(GuiGraphicsExtractor g, Font font, int accent, int mx, int my) {
+    private void drawPlayer(GuiGraphics g, Font font, int accent, int mx, int my) {
         int w = x1 - x0;
         Glass.roundRect(g, x0, pcY, w, PLAYER_H, 14,
                 Glass.mix(Glass.argb(0x3C414A, 0.80f), Glass.argb(accent, 0.80f), 0.14f),
@@ -1621,7 +1620,7 @@ public final class ControlCenterScreen extends Screen {
         }
     }
 
-    private void drawBtnBg(GuiGraphicsExtractor g, int[] r, int mx, int my, String key) {
+    private void drawBtnBg(GuiGraphics g, int[] r, int mx, int my, String key) {
         boolean pressed = pressedKey.equals(key);
         if (pressed) {
             Glass.disc(g, r[0] + r[2] / 2, r[1] + r[3] / 2, 9, a(0xFFFFFF, 0.14f));
@@ -1635,7 +1634,7 @@ public final class ControlCenterScreen extends Screen {
     // Baris pengaturan
     // =====================================================================
 
-    private void drawRows(GuiGraphicsExtractor g, Font font, int accent, int mx, int my, boolean clip) {
+    private void drawRows(GuiGraphics g, Font font, int accent, int mx, int my, boolean clip) {
         int top = rowsTop();
         int bot = rowsBot();
         double maxScroll = Math.max(0, rowsH - (bot - top));
@@ -1671,7 +1670,7 @@ public final class ControlCenterScreen extends Screen {
         return Math.max(sliderX0(r, ax) + 24, ax + r.w - 10 - vw - 8);
     }
 
-    private void drawRow(GuiGraphicsExtractor g, Font font, int accent, Row r, int ax, int ay, int mx, int my) {
+    private void drawRow(GuiGraphics g, Font font, int accent, Row r, int ax, int ay, int mx, int my) {
         if (r.kind == Row.NOTE) {
             GlassPanelRenderer.text(g, font, GlassPanelRenderer.fit(font, r.label, r.w - 8), ax + 4, ay + 3,
                     0xB4BAC8);
@@ -1896,7 +1895,7 @@ public final class ControlCenterScreen extends Screen {
         return new Row(Row.NOTE, text);
     }
 
-    private void drawPill(GuiGraphicsExtractor g, Font font, int[] r, String label, int accent, boolean hov,
+    private void drawPill(GuiGraphics g, Font font, int[] r, String label, int accent, boolean hov,
                           boolean pressed) {
         float alpha = pressed ? 0.40f : (hov ? 0.30f : 0.20f);
         Glass.roundRect(g, r[0], r[1], r[2], r[3], 6, a(accent, alpha));
@@ -1904,7 +1903,7 @@ public final class ControlCenterScreen extends Screen {
         GlassPanelRenderer.text(g, font, label, r[0] + (r[2] - w) / 2, r[1] + (r[3] - 9) / 2, 0xFFFFFF);
     }
 
-    private static void drawPlayGlyph(GuiGraphicsExtractor g, int cx, int cy, boolean playing, int color) {
+    private static void drawPlayGlyph(GuiGraphics g, int cx, int cy, boolean playing, int color) {
         if (playing) {
             g.fill(cx - 4, cy - 5, cx - 1, cy + 5, color);
             g.fill(cx + 1, cy - 5, cx + 4, cy + 5, color);
@@ -1947,7 +1946,7 @@ public final class ControlCenterScreen extends Screen {
         return new int[] {width / 2 - 70, height - 30, 140, 20};
     }
 
-    private void drawHudEdit(GuiGraphicsExtractor g, Font font, int mx, int my) {
+    private void drawHudEdit(GuiGraphics g, Font font, int mx, int my) {
         int accent = accent();
         drawHudPreviews(g, font, accent);
         int[] d = doneRect();
@@ -1980,7 +1979,7 @@ public final class ControlCenterScreen extends Screen {
         }
     }
 
-    private void drawSpecs(GuiGraphicsExtractor g, Font font, int accent) {
+    private void drawSpecs(GuiGraphics g, Font font, int accent) {
         syncSpecs();
         double s = (System.nanoTime() - pageNanos) / 1_000_000_000.0;
         if (!animOn()) {
@@ -2047,12 +2046,12 @@ public final class ControlCenterScreen extends Screen {
         }
     }
 
-    private void drawSpecHeading(GuiGraphicsExtractor g, Font font, int x, int y, int hs, int accent, double s) {
+    private void drawSpecHeading(GuiGraphics g, Font font, int x, int y, int hs, int accent, double s) {
         String t = SpecSheet.title();
         int lastSpace = t.lastIndexOf(' ');
-        g.pose().pushMatrix();
-        g.pose().translate((float) x, (float) y);
-        g.pose().scale((float) hs, (float) hs);
+        g.pose().pushPose();
+        g.pose().translate((float) x, (float) y, 0f);
+        g.pose().scale((float) hs, (float) hs, 1f);
         if (s >= com.xfive.live.config.SpecSheet.headingDone()) {
             String head = t.substring(0, lastSpace + 1);
             GlassPanelRenderer.text(g, font, head, 0, 0, 0xFFFFFF);
@@ -2073,16 +2072,16 @@ public final class ControlCenterScreen extends Screen {
                 cx += cwid;
             }
         }
-        g.pose().popMatrix();
+        g.pose().popPose();
     }
 
     /** Ikon HP bergaris: tergambar, berputar masuk, chip membal dengan kaki, dan dua batang memori. */
-    private void drawSpecPhone(GuiGraphicsExtractor g, int cx, int cy, int k, int accent, double s) {
+    private void drawSpecPhone(GuiGraphics g, int cx, int cy, int k, int accent, double s) {
         float sc = com.xfive.live.config.SpecSheet.phoneScale(s) * k;
-        g.pose().pushMatrix();
-        g.pose().translate((float) cx, (float) cy);
-        g.pose().rotate(com.xfive.live.config.SpecSheet.phoneTurn(s));
-        g.pose().scale(sc, sc);
+        g.pose().pushPose();
+        g.pose().translate((float) cx, (float) cy, 0f);
+        g.pose().mulPose(com.mojang.math.Axis.ZP.rotation((float) (com.xfive.live.config.SpecSheet.phoneTurn(s))));
+        g.pose().scale(sc, sc, 1f);
 
         int white = 0xFFFFFFFF;
         // garis tepi: atas, kanan, bawah, kiri sesuai kemajuan
@@ -2111,9 +2110,9 @@ public final class ControlCenterScreen extends Screen {
         // chip
         float cp = com.xfive.live.config.SpecSheet.chip(s);
         if (cp > 0f) {
-            g.pose().pushMatrix();
-            g.pose().translate(0f, -8f);
-            g.pose().scale(cp, cp);
+            g.pose().pushPose();
+            g.pose().translate(0f, -8f, 0f);
+            g.pose().scale(cp, cp, 1f);
             double pulse = 0.5 + 0.5 * Math.sin(Math.max(0.0, s - 1.2) * 4.5);
             if (s > 1.2) {
                 g.fill(-8, -8, 8, 8, a(accent, (float) (0.10 + 0.18 * pulse)));
@@ -2133,7 +2132,7 @@ public final class ControlCenterScreen extends Screen {
                     g.fill(6, o, 6 + len2, o + 1, white);
                 }
             }
-            g.pose().popMatrix();
+            g.pose().popPose();
         }
         // dua batang memori (RAM dan ROM)
         for (int i = 0; i < 2; i++) {
@@ -2144,10 +2143,10 @@ public final class ControlCenterScreen extends Screen {
                 g.fill(-half, by, half, by + 3, a(0xFFFFFF, 0.85f));
             }
         }
-        g.pose().popMatrix();
+        g.pose().popPose();
     }
 
-    private void drawHudPreviews(GuiGraphicsExtractor g, Font font, int accent) {
+    private void drawHudPreviews(GuiGraphics g, Font font, int accent) {
         int[] island = DynamicIslandHud.box();
         int[] music = com.xfive.live.hud.MusicHud.box();
         int[] lyrics = com.xfive.live.hud.LyricsHud.box();
@@ -2182,7 +2181,7 @@ public final class ControlCenterScreen extends Screen {
         outline(g, lx, ly, lw, lh, a(c.highlightColor, 0.9f));
     }
 
-    private static void outline(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
+    private static void outline(GuiGraphics g, int x, int y, int w, int h, int color) {
         g.fill(x - 2, y - 2, x + w + 2, y, color);
         g.fill(x - 2, y + h, x + w + 2, y + h + 2, color);
         g.fill(x - 2, y, x, y + h, color);
@@ -2494,9 +2493,9 @@ public final class ControlCenterScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        double mx = event.x();
-        double my = event.y();
+    public boolean mouseClicked(double mouseXIn, double mouseYIn, int button) {
+        double mx = mouseXIn;
+        double my = mouseYIn;
         if (closing || !settled()) {
             return true; // abaikan ketukan selama animasi pop-in/out
         }
@@ -2591,7 +2590,7 @@ public final class ControlCenterScreen extends Screen {
             songScroll = 0;
             return true;
         }
-        if (super.mouseClicked(event, doubleClick)) {
+        if (super.mouseClicked(mouseXIn, mouseYIn, button)) {
             return true; // EditBox
         }
         if (page == Page.SETTINGS) {
@@ -2721,9 +2720,9 @@ public final class ControlCenterScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        double mx = event.x();
-        double my = event.y();
+    public boolean mouseDragged(double mouseXIn, double mouseYIn, int button, double dx, double dy) {
+        double mx = mouseXIn;
+        double my = mouseYIn;
         if (draggedHudKey != null && hudEditMode) {
             int[] pos = XFiveLiveClient.CONFIG.hudPositions.get(draggedHudKey);
             pos[0] = Math.max(0, Math.min(Math.max(0, width - 40), (int) mx - dragOffsetX));
@@ -2756,11 +2755,11 @@ public final class ControlCenterScreen extends Screen {
             lastY = my;
             return true;
         }
-        return super.mouseDragged(event, dx, dy);
+        return super.mouseDragged(mouseXIn, mouseYIn, button, dx, dy);
     }
 
     @Override
-    public boolean mouseReleased(MouseButtonEvent event) {
+    public boolean mouseReleased(double mouseXIn, double mouseYIn, int button) {
         pressedKey = "";
         boolean handled = false;
         if (draggedHudKey != null) {
@@ -2793,7 +2792,7 @@ public final class ControlCenterScreen extends Screen {
             handled = true;
         } else if (pressTarget == 2) {
             if (!dragged && pressedRow != null) {
-                activateRow(pressedRow, event.x());
+                activateRow(pressedRow, mouseXIn);
             }
             handled = true;
         }
@@ -2803,7 +2802,7 @@ public final class ControlCenterScreen extends Screen {
         if (handled) {
             return true;
         }
-        return super.mouseReleased(event);
+        return super.mouseReleased(mouseXIn, mouseYIn, button);
     }
 
     private void activateRow(Row r, double mx) {
@@ -2828,7 +2827,7 @@ public final class ControlCenterScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollY) {
         boolean inside = in(mouseX, mouseY, x0, contentTop(), x1 - x0, contentBot() - contentTop());
         if (inside && page != Page.SETTINGS) {
             songScroll -= scrollY * ROW_STEP;
@@ -2838,6 +2837,6 @@ public final class ControlCenterScreen extends Screen {
             rowsScroll -= scrollY * 26;
             return true;
         }
-        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        return super.mouseScrolled(mouseX, mouseY, scrollY);
     }
 }

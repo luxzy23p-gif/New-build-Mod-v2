@@ -10,20 +10,18 @@ import com.xfive.live.hud.MusicHud;
 import com.xfive.live.lyrics.LyricsManager;
 import com.xfive.live.music.MusicManager;
 import com.xfive.live.music.PlaylistManager;
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
+import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
+import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.loading.FMLPaths;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.core.Registry;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
@@ -35,19 +33,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Entrypoint client X FIVE LIVE.
- * BELUM DIVERIFIKASI terhadap jar Minecraft 26.2 (lihat README).
+ * Logika client X FIVE LIVE untuk Forge 1.20.1. Dipanggil dari {@link XFiveLive} hanya di sisi client.
  */
-public final class XFiveLiveClient implements ClientModInitializer {
+public final class XFiveLiveClient {
+    /** Namespace resource (aset, font, suara). Id mod Forge adalah {@link XFiveLive#FORGE_ID}. */
     public static final String MOD_ID = "xfive-live";
-    private static final Identifier UI_SOUND_ID = Identifier.fromNamespaceAndPath(MOD_ID, "ui.notification");
+    private static final ResourceLocation UI_SOUND_ID = new ResourceLocation(MOD_ID, "ui.notification");
     private static final SoundEvent UI_SOUND = SoundEvent.createVariableRangeEvent(UI_SOUND_ID);
-    public static final XFiveConfig CONFIG = new XFiveConfig(FabricLoader.getInstance().getConfigDir());
+    private static final String KEY_CATEGORY = "key.categories.xfive";
+    public static final XFiveConfig CONFIG = new XFiveConfig(FMLPaths.CONFIGDIR.get());
     public static final MusicManager MUSIC = new MusicManager();
     public static final LyricsManager LYRICS = new LyricsManager();
     /** Kontrol aplikasi Spotify di perangkat ini (login lewat Web API resmi). */
     public static final com.xfive.live.spotify.SpotifyClient SPOTIFY = new com.xfive.live.spotify.SpotifyClient(
-            FabricLoader.getInstance().getConfigDir().resolve("xfive-spotify.properties"));
+            FMLPaths.CONFIGDIR.get().resolve("xfive-spotify.properties"));
     /** Antrean alert donasi yang tampil di layar. Sumber mana pun cukup memanggil DONATIONS.push(...). */
     public static final com.xfive.live.donate.DonationAlerts DONATIONS = new com.xfive.live.donate.DonationAlerts();
     /** Lagu online tanpa unduhan: pencarian, tangga lagu, antrean. Lagu dimuat ke cache sementara lalu diputar. */
@@ -76,13 +75,8 @@ public final class XFiveLiveClient implements ClientModInitializer {
     /** Membuka tautan di browser/aplikasi bawaan perangkat (misalnya aplikasi Spotify). Diam jika tidak bisa. */
     public static void openLink(String url) {
         try {
-            Object os = Class.forName("net.minecraft.Util").getMethod("getPlatform").invoke(null);
-            Class<?> type = os.getClass();
-            while (!java.lang.reflect.Modifier.isPublic(type.getModifiers()) && type.getSuperclass() != null) {
-                type = type.getSuperclass();
-            }
-            type.getMethod("openUri", String.class).invoke(os, url);
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            net.minecraft.Util.getPlatform().openUri(url);
+        } catch (RuntimeException ignored) {
             // tidak bisa membuka tautan otomatis
         }
     }
@@ -97,7 +91,7 @@ public final class XFiveLiveClient implements ClientModInitializer {
 
     /** Folder sementara untuk lagu "Play online". Dikosongkan setiap game mulai. */
     static Path cacheDir() {
-        return FabricLoader.getInstance().getGameDir().resolve("xfive-cache");
+        return FMLPaths.GAMEDIR.get().resolve("xfive-cache");
     }
 
     /** Folder musik yang sedang dipakai, ditampilkan di menu pengaturan. */
@@ -110,9 +104,8 @@ public final class XFiveLiveClient implements ClientModInitializer {
     private static PlaylistManager.Track lastTrack;
     private static boolean autoResumeDone = false;
 
-    @Override
-    public void onInitializeClient() {
-        Registry.register(BuiltInRegistries.SOUND_EVENT, UI_SOUND_ID, UI_SOUND);
+    /** Dipanggil dari konstruktor mod (hanya di client). Pendaftaran tombol dan HUD menunggu event Forge-nya. */
+    static void init(IEventBus modBus) {
         CONFIG.load();
         SPOTIFY.load();
         MUSIC.setRemote(SPOTIFY);
@@ -127,7 +120,7 @@ public final class XFiveLiveClient implements ClientModInitializer {
             return res;
         });
         com.xfive.live.download.CacheCleaner.purge(cacheDir());
-        com.xfive.live.config.DeviceInfo.detectAsync(FabricLoader.getInstance().getGameDir());
+        com.xfive.live.config.DeviceInfo.detectAsync(FMLPaths.GAMEDIR.get());
         reloadMusic();
         ensureLyricsFolder();
         MUSIC.setVolume(CONFIG.defaultVolume);
@@ -135,35 +128,47 @@ public final class XFiveLiveClient implements ClientModInitializer {
         MUSIC.setShuffle(CONFIG.shuffle);
         MUSIC.setOnlineQueue(ONLINE);
 
-        KeyMapping.Category category =
-                KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
-        hudKey = register("key.xfive.hud", GLFW.GLFW_KEY_F8, category);
-        lyricsKey = register("key.xfive.lyrics", GLFW.GLFW_KEY_F9, category);
-        settingsKey = register("key.xfive.settings", GLFW.GLFW_KEY_RIGHT_SHIFT, category);
+        hudKey = register("key.xfive.hud", GLFW.GLFW_KEY_F8);
+        lyricsKey = register("key.xfive.lyrics", GLFW.GLFW_KEY_F9);
+        settingsKey = register("key.xfive.settings", GLFW.GLFW_KEY_RIGHT_SHIFT);
         // Satu pintasan terpadu: buka daftar lagu, pemutar, dan pengaturan audio sekaligus.
-        musicCenterKey = register("key.xfive.music_center", GLFW.GLFW_KEY_F6, category);
+        musicCenterKey = register("key.xfive.music_center", GLFW.GLFW_KEY_F6);
 
-        HudElementRegistry.attachElementBefore(
-                VanillaHudElements.CHAT,
-                Identifier.fromNamespaceAndPath(MOD_ID, "overlay"),
-                (graphics, delta) -> {
-                    if (!CONFIG.enableMod || !CONFIG.showHud) {
-                        return;
-                    }
-                    if (CONFIG.dynamicIsland) {
-                        DynamicIslandHud.render(graphics);
-                    } else {
-                        MusicHud.render(graphics);
-                    }
-                    LyricsHud.render(graphics);
-                    com.xfive.live.hud.DonationHud.render(graphics);
-                });
-
-        ClientTickEvents.END_CLIENT_TICK.register(mc -> onTick());
-        ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
+        modBus.addListener(XFiveLiveClient::onRegisterKeys);
+        modBus.addListener(XFiveLiveClient::onRegisterOverlays);
+        MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent e) -> {
+            if (e.phase == TickEvent.Phase.END) {
+                onTick();
+            }
+        });
+        // Forge 1.20.1 tidak punya event "client berhenti" yang pasti; pengait JVM cukup untuk menghentikan pemutar.
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             MUSIC.shutdown();
             ONLINE.shutdown();
             SPOTIFY.shutdown();
+        }, "xfive-shutdown"));
+    }
+
+    private static void onRegisterKeys(RegisterKeyMappingsEvent event) {
+        event.register(hudKey);
+        event.register(lyricsKey);
+        event.register(settingsKey);
+        event.register(musicCenterKey);
+    }
+
+    private static void onRegisterOverlays(RegisterGuiOverlaysEvent event) {
+        // sebelum chat, seperti di versi Fabric
+        event.registerBelow(VanillaGuiOverlay.CHAT_PANEL.id(), "overlay", (gui, graphics, partialTick, w, h) -> {
+            if (!CONFIG.enableMod || !CONFIG.showHud) {
+                return;
+            }
+            if (CONFIG.dynamicIsland) {
+                DynamicIslandHud.render(graphics);
+            } else {
+                MusicHud.render(graphics);
+            }
+            LyricsHud.render(graphics);
+            com.xfive.live.hud.DonationHud.render(graphics);
         });
     }
 
@@ -174,7 +179,7 @@ public final class XFiveLiveClient implements ClientModInitializer {
     public static int reloadMusic() {
         // Folder default dibuat otomatis agar bisa langsung diisi lagu.
         Path folder = CONFIG.musicFolder.isBlank()
-                ? FabricLoader.getInstance().getGameDir().resolve("xfive-music")
+                ? FMLPaths.GAMEDIR.get().resolve("xfive-music")
                 : Path.of(CONFIG.musicFolder.strip());
         try {
             Files.createDirectories(folder);
@@ -221,7 +226,7 @@ public final class XFiveLiveClient implements ClientModInitializer {
      */
     public static int refreshMusic() {
         Path folder = CONFIG.musicFolder.isBlank()
-                ? FabricLoader.getInstance().getGameDir().resolve("xfive-music")
+                ? FMLPaths.GAMEDIR.get().resolve("xfive-music")
                 : Path.of(CONFIG.musicFolder.strip());
         try {
             Files.createDirectories(folder);
@@ -294,7 +299,7 @@ public final class XFiveLiveClient implements ClientModInitializer {
             return "File harus MP3, OGG, atau WAV.";
         }
         Path folder = musicFolder == null
-                ? FabricLoader.getInstance().getGameDir().resolve("xfive-music") : musicFolder;
+                ? FMLPaths.GAMEDIR.get().resolve("xfive-music") : musicFolder;
         Path list = folder.resolve(SOURCE_FILE);
         try {
             Files.createDirectories(folder);
@@ -316,14 +321,13 @@ public final class XFiveLiveClient implements ClientModInitializer {
         return "Ditambahkan. Sekarang ada " + n + " lagu.";
     }
 
-    private static KeyMapping register(String name, int key, KeyMapping.Category category) {
-        return KeyMappingHelper.registerKeyMapping(
-                new KeyMapping(name, InputConstants.Type.KEYSYM, key, category));
+    private static KeyMapping register(String name, int key) {
+        return new KeyMapping(name, InputConstants.Type.KEYSYM, key, KEY_CATEGORY);
     }
 
     private static void onTick() {
         while (settingsKey.consumeClick()) {
-            Minecraft.getInstance().setScreenAndShow(new ControlCenterScreen());
+            Minecraft.getInstance().setScreen(new ControlCenterScreen());
         }
         while (hudKey.consumeClick()) {
             CONFIG.showHud = !CONFIG.showHud;
@@ -335,7 +339,7 @@ public final class XFiveLiveClient implements ClientModInitializer {
         }
 
         while (musicCenterKey.consumeClick()) {
-            Minecraft.getInstance().setScreenAndShow(ControlCenterScreen.audio());
+            Minecraft.getInstance().setScreen(ControlCenterScreen.audio());
         }
 
         DynamicIslandHud.onTick();
@@ -471,7 +475,7 @@ public final class XFiveLiveClient implements ClientModInitializer {
                 return;
             }
             try {
-                Path dir = FabricLoader.getInstance().getGameDir().resolve(LYRICS_FOLDER);
+                Path dir = FMLPaths.GAMEDIR.get().resolve(LYRICS_FOLDER);
                 Files.createDirectories(dir);
                 Files.writeString(dir.resolve(
                         com.xfive.live.lyrics.LrclibFetcher.fileStem(track.artist(), track.title()) + ".lrc"),
@@ -594,7 +598,7 @@ public final class XFiveLiveClient implements ClientModInitializer {
 
     /** File lirik pilihan sendiri untuk lagu ini (tidak menimpa file .lrc buatan sendiri). */
     static Path manualLrc(PlaylistManager.Track track) {
-        return FabricLoader.getInstance().getGameDir().resolve(LYRICS_FOLDER)
+        return FMLPaths.GAMEDIR.get().resolve(LYRICS_FOLDER)
                 .resolve(stemOf(track.path()) + ".manual.lrc");
     }
 
@@ -611,7 +615,7 @@ public final class XFiveLiveClient implements ClientModInitializer {
     /** Membuat folder lirik dan petunjuknya jika belum ada. */
     static void ensureLyricsFolder() {
         try {
-            Path dir = FabricLoader.getInstance().getGameDir().resolve(LYRICS_FOLDER);
+            Path dir = FMLPaths.GAMEDIR.get().resolve(LYRICS_FOLDER);
             Files.createDirectories(dir);
             Path readme = dir.resolve("BACA-DULU.txt");
             if (!Files.exists(readme)) {
@@ -632,7 +636,7 @@ public final class XFiveLiveClient implements ClientModInitializer {
         if (Files.isRegularFile(beside)) {
             return beside;
         }
-        Path dir = FabricLoader.getInstance().getGameDir().resolve(LYRICS_FOLDER);
+        Path dir = FMLPaths.GAMEDIR.get().resolve(LYRICS_FOLDER);
         String stem = stemOf(track.path());
         String byArtist = track.artist() + " - " + track.title();
         for (String name : new String[] {stem, byArtist}) {

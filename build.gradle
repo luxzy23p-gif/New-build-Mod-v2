@@ -1,43 +1,67 @@
 plugins {
-    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+    id 'java'
+    id 'net.minecraftforge.gradle' version '[6.0.24,6.2)'
 }
 
-version = project.mod_version
+version = "${project.mod_version}-forge-${project.minecraft_version}"
 group = project.maven_group
 base { archivesName = project.archives_base_name }
 
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+}
+
+minecraft {
+    // Nama resmi Mojang (sama seperti Minecraft 26.x yang tidak diobfuscate); ForgeGradle mengubahnya ke SRG saat reobf.
+    mappings channel: 'official', version: project.minecraft_version
+}
+
 repositories {
-    maven { url = 'https://maven.fabricmc.net/' }
+    mavenCentral()
+}
+
+configurations {
+    // Pustaka yang dimasukkan ke dalam jar mod (bukan dimuat Forge secara terpisah).
+    bundled
+    implementation.extendsFrom bundled
 }
 
 dependencies {
-    // Minecraft 26.x tidak diobfuscate, jadi tidak perlu mappings dan modImplementation.
-    minecraft "com.mojang:minecraft:${minecraft_version}"
-    implementation "net.fabricmc:fabric-loader:${loader_version}"
-    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
-    implementation "javazoom:jlayer:1.0.1"
-    implementation "de.sfuhrm:jaad:0.8.7"
+    minecraft "net.minecraftforge:forge:${project.minecraft_version}-${project.forge_version}"
 
-    // Decoder MP3 murni Java (bisa jalan di Android). Dibundel ke dalam jar mod.
-    include "javazoom:jlayer:1.0.1"
-    // Decoder AAC murni Java (domain publik) untuk file M4A. Dibundel ke dalam jar mod.
-    include "de.sfuhrm:jaad:0.8.7"
-}
-
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(25)
-    }
+    // Decoder MP3 murni Java dan decoder AAC murni Java (untuk M4A). Kodenya dibundel ke jar mod.
+    bundled "javazoom:jlayer:1.0.1"
+    bundled "de.sfuhrm:jaad:0.8.7"
 }
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
-    options.release = 25
+    options.release = 17
 }
 
 processResources {
-    inputs.property 'version', project.version
-    filesMatching('fabric.mod.json') {
-        expand 'version': project.version
+    inputs.property 'version', project.mod_version
+    filesMatching('META-INF/mods.toml') {
+        expand 'version': project.mod_version
     }
+}
+
+jar {
+    manifest {
+        attributes(
+                'Specification-Title': 'X FIVE LIVE',
+                'Specification-Vendor': 'xfive',
+                'Specification-Version': '1',
+                'Implementation-Title': project.name,
+                'Implementation-Version': project.mod_version,
+                'Implementation-Vendor': 'xfive'
+        )
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from {
+        configurations.bundled.collect { it.isDirectory() ? it : zipTree(it) }
+    } {
+        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/MANIFEST.MF', 'META-INF/versions/**', 'module-info.class'
+    }
+    finalizedBy 'reobfJar'
 }

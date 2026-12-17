@@ -1,6 +1,6 @@
 package com.xfive.live.render;
 
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 
 /**
  * Gambar panel gelap yang elegan dan ringan: hanya beberapa fill per panel (gradasi dibuat dari beberapa pita saja,
@@ -69,7 +69,7 @@ public final class Glass {
      * dan jumlah pita gradasi dibatasi sesuai selisih warna yang memang terlihat. Warna rata (atau hampir rata)
      * hanya memakai sekitar 2 x (jumlah langkah sudut) + 1 fill.
      */
-    public static void roundRect(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int top, int bottom) {
+    public static void roundRect(GuiGraphics g, int x, int y, int w, int h, int r, int top, int bottom) {
         if (w <= 0 || h <= 0) {
             return;
         }
@@ -99,7 +99,7 @@ public final class Glass {
      * Bercak warna lembut: 4 lingkaran berlapis (tepi pudar) dengan total alpha di tengah = alpha. Barisnya diambil
      * per beberapa piksel supaya hanya sekitar 100 fill (alpha-nya sangat tipis, jadi anak tangga tidak terlihat).
      */
-    public static void glow(GuiGraphicsExtractor g, int cx, int cy, int r, int rgb, float alpha) {
+    public static void glow(GuiGraphics g, int cx, int cy, int r, int rgb, float alpha) {
         int rings = 4;
         int c = argb(rgb, alpha / rings);
         int step = Math.max(1, r / 21);
@@ -111,12 +111,12 @@ public final class Glass {
         }
     }
 
-    public static void roundRect(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int argb) {
+    public static void roundRect(GuiGraphics g, int x, int y, int w, int h, int r, int argb) {
         roundRect(g, x, y, w, h, r, argb, argb);
     }
 
     /** Garis tepi 1 piksel mengikuti sudut membulat (warna atas untuk separuh atas, bawah untuk separuh bawah). */
-    public static void border(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int top, int bottom) {
+    public static void border(GuiGraphics g, int x, int y, int w, int h, int r, int top, int bottom) {
         if (w <= 2 || h <= 2) {
             return;
         }
@@ -159,7 +159,7 @@ public final class Glass {
      * Satu langkah sudut di sisi kiri dan kanan: potongan mendatar di baris pertama langkah, lalu satu potongan tegak
      * untuk sisa barisnya. Sisi atas memakai warna atas, sisi bawah (dicerminkan) memakai warna bawah.
      */
-    private static void cornerRun(GuiGraphicsExtractor g, int x, int y, int w, int h, int c, int cur, int jump,
+    private static void cornerRun(GuiGraphics g, int x, int y, int w, int h, int c, int cur, int jump,
                                   int i0, int i1, boolean bottomSide) {
         int row = bottomSide ? h - 1 - i0 : i0;
         g.fill(x + cur, y + row, x + jump, y + row + 1, c);
@@ -172,12 +172,12 @@ public final class Glass {
         }
     }
 
-    public static void disc(GuiGraphicsExtractor g, int cx, int cy, int r, int argb) {
+    public static void disc(GuiGraphics g, int cx, int cy, int r, int argb) {
         disc(g, cx, cy, r, argb, 1);
     }
 
     /** Lingkaran penuh; baris berurutan yang lebarnya sama digabung. step > 1 mengambil beberapa baris sekaligus. */
-    public static void disc(GuiGraphicsExtractor g, int cx, int cy, int r, int argb, int step) {
+    public static void disc(GuiGraphics g, int cx, int cy, int r, int argb, int step) {
         step = Math.max(1, step);
         int runStart = -r;
         int runHalf = -1;
@@ -205,7 +205,7 @@ public final class Glass {
      * Panel gelap elegan: badan dua nada (biru gelap ke hampir hitam), garis kilau tipis di tepi atas,
      * garis aksen tipis di bawah, dan tepi halus. Sekitar 30 fill saja.
      */
-    public static void panel(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, float alpha, int accent) {
+    public static void panel(GuiGraphics g, int x, int y, int w, int h, int r, float alpha, int accent) {
         if (alpha <= 0.01f || w <= 2 || h <= 2) {
             return;
         }

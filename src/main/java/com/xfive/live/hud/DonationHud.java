@@ -7,7 +7,7 @@ import com.xfive.live.render.Glass;
 import com.xfive.live.render.GlassPanelRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 
 /**
  * Alert donasi: kartu kaca emas di tengah atas layar (di bawah Dynamic Island dan pil lirik) yang meluncur turun,
@@ -23,7 +23,7 @@ public final class DonationHud {
     private DonationHud() {
     }
 
-    public static void render(GuiGraphicsExtractor g) {
+    public static void render(GuiGraphics g) {
         XFiveConfig c = XFiveLiveClient.CONFIG;
         if (!c.donationAlerts) {
             return;

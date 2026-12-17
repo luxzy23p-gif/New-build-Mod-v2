@@ -8,7 +8,7 @@ import com.xfive.live.render.Glass;
 import com.xfive.live.render.GlassPanelRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -72,7 +72,7 @@ public final class LyricPill {
         return new int[] {(sw - w) / 2, DynamicIslandHud.box()[1], w, H};
     }
 
-    public static void render(GuiGraphicsExtractor g, XFiveConfig c, LyricsManager ly) {
+    public static void render(GuiGraphics g, XFiveConfig c, LyricsManager ly) {
         long now = System.nanoTime();
         float dt = lastNs == 0L ? 0.016f : Math.min(0.05f, (now - lastNs) / 1_000_000_000f);
         lastNs = now;
@@ -160,7 +160,7 @@ public final class LyricPill {
         g.disableScissor();
     }
 
-    private static void drawLyrics(GuiGraphicsExtractor g, Font font, XFiveConfig c, LyricsManager ly, int idx, String cur,
+    private static void drawLyrics(GuiGraphics g, Font font, XFiveConfig c, LyricsManager ly, int idx, String cur,
                                    String next, long songPos, int innerL, int innerW, int y, int textY, float a,
                                    int accent) {
         layout(font, cur, next);
@@ -257,7 +257,7 @@ public final class LyricPill {
     }
 
     /** Tiga titik yang terisi satu per satu selama jeda instrumental. */
-    private static void drawDots(GuiGraphicsExtractor g, int cx, int cy, float progress, float a) {
+    private static void drawDots(GuiGraphics g, int cx, int cy, float progress, float a) {
         int size = 4;
         int gap = 4;
         int x0 = cx - (3 * size + 2 * gap) / 2;
