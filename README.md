@@ -84,3 +84,15 @@ Tombol ini terdaftar sebagai keybind Minecraft, sehingga bisa diubah di Controls
 ## Versi Minecraft
 
 Build ini khusus Minecraft **26.2** (Java 25), dibangun otomatis oleh GitHub Actions. Ambil jar dari menu **Actions > Artifacts**.
+
+## Versi Forge 1.20.1 (cabang `forge-1.20.1`)
+
+Cabang ini memindahkan mod ke **Minecraft 1.20.1 dengan Forge 47.4.3** (Java 17, ForgeGradle 6, nama resmi Mojang).
+Versi Fabric 26.2 tetap ada di cabang `main`.
+
+- Kode yang tidak menyentuh Minecraft (lirik, musik, unduhan, Spotify, konfigurasi) dipakai apa adanya.
+- Yang ditulis ulang untuk 1.20.1: pintu masuk (`XFiveLive`, `XFiveLiveClient`), HUD, `ControlCenterScreen`, dan penggambaran panel.
+  Id mod Forge adalah `xfive_live`; namespace aset tetap `xfive-live`.
+- Hasil build: artifact `XFiveLive-Forge-1.20.1-<versi>` di GitHub Actions, berisi `XFiveLive-Forge-1.20.1-<versi>.jar`.
+  Pustaka MP3/AAC (jlayer, jaad) ikut dibundel ke dalam jar.
+- Status: kompilasi dan pembungkusan (reobf) lulus di CI. Belum dijalankan di game sungguhan.

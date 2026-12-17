@@ -3,7 +3,7 @@ plugins {
     id 'net.minecraftforge.gradle' version '[6.0.24,6.2)'
 }
 
-version = "${project.mod_version}-forge-${project.minecraft_version}"
+version = project.mod_version
 group = project.maven_group
 base { archivesName = project.archives_base_name }
 
