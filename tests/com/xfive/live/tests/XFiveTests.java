@@ -7,6 +7,7 @@ import com.xfive.live.lyrics.LyricLine;
 import com.xfive.live.lyrics.LyricsManager;
 import com.xfive.live.music.PlaylistManager;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -51,6 +52,7 @@ public final class XFiveTests {
         testLyricChoices();
         testMoreSources();
         testOverlayLinks();
+        testEstimatedLyricsAndSearch();
         Files.createDirectories(work.resolve("spotify"));
         new SpotifyTests(XFiveTests::check).run(work.resolve("spotify"));
         System.out.println("passed=" + passed + " failed=" + failed);
@@ -916,5 +918,81 @@ public final class XFiveTests {
         check("spec sheet rejects wrong row count", com.xfive.live.config.SpecSheet.title().equals(com.xfive.live.config.SpecSheet.TITLE));
         com.xfive.live.config.SpecSheet.usePreset();
         check("device detect is null before start", com.xfive.live.config.DeviceInfo.detected() == null);
+    }
+
+    private static void testEstimatedLyricsAndSearch() throws Exception {
+        // PlainLyrics: waktu disebar ke seluruh lagu
+        StringBuilder sb = new StringBuilder("[Verse 1]\n");
+        for (int i = 0; i < 20; i++) {
+            sb.append("Baris lirik nomor ").append(i).append(" panjang sedikit\n");
+            if (i % 5 == 4) {
+                sb.append("\n[Chorus]\n");
+            }
+        }
+        String lrc = com.xfive.live.lyrics.PlainLyrics.estimatedLrc(sb.toString(), 200_000L);
+        check("estimasi: ada hasil dan bertanda perkiraan", lrc != null && com.xfive.live.lyrics.PlainLyrics.isEstimated(lrc));
+        var lines = com.xfive.live.lyrics.LrcParser.parse(lrc);
+        check("estimasi: 20 baris, tanpa tanda [Verse]/[Chorus]", lines.size() == 20
+                && lines.stream().noneMatch(l -> l.text().contains("Chorus") || l.text().contains("Verse")));
+        check("estimasi: dimulai setelah intro, berakhir sebelum lagu selesai",
+                lines.get(0).timeMs() >= 8_000L && lines.get(19).timeMs() < 190_000L);
+        boolean inc = true;
+        for (int i = 1; i < lines.size(); i++) {
+            inc &= lines.get(i).timeMs() > lines.get(i - 1).timeMs();
+        }
+        check("estimasi: waktu selalu naik", inc);
+        check("estimasi: layak dipakai (plausible)", com.xfive.live.lyrics.LyricsPicker.plausible(lrc, 200_000L));
+        check("estimasi: lirik terlalu pendek -> null", com.xfive.live.lyrics.PlainLyrics.estimatedLrc("a\nb\nc", 200_000L) == null);
+        check("estimasi: tanpa durasi -> null", com.xfive.live.lyrics.PlainLyrics.estimatedLrc(sb.toString(), 0L) == null);
+        check("estimasi: lirik asli bersinkron tidak ditandai", !com.xfive.live.lyrics.PlainLyrics.isEstimated("[00:01.00]hai"));
+
+        // Melalui LyricsFinder + server lrclib palsu yang hanya punya lirik biasa
+        com.sun.net.httpserver.HttpServer srv = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        String plainJson = "[{\"trackName\":\"Hello\",\"artistName\":\"Adele\",\"duration\":205,\"instrumental\":false,"
+                + "\"syncedLyrics\":null,\"plainLyrics\":" + jsonString(sb.toString()) + "}]";
+        srv.createContext("/api/search", ex -> {
+            byte[] b = plainJson.getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
+        srv.createContext("/api/get", ex -> {
+            ex.sendResponseHeaders(404, -1);
+            ex.close();
+        });
+        srv.start();
+        String old = com.xfive.live.lyrics.LrclibFetcher.base;
+        try {
+            com.xfive.live.lyrics.LrclibFetcher.base = "http://127.0.0.1:" + srv.getAddress().getPort() + "/api/";
+            var off = com.xfive.live.lyrics.LyricsFinder.find("Adele", "Hello", 200_000L, false, false, false);
+            check("finder: hanya lirik biasa + estimasi mati -> tidak ada lirik", off.text() == null);
+            var on = com.xfive.live.lyrics.LyricsFinder.find("Adele", "Hello", 200_000L, false, false, true);
+            check("finder: hanya lirik biasa + estimasi nyala -> lirik perkiraan",
+                    on.text() != null && com.xfive.live.lyrics.PlainLyrics.isEstimated(on.text()));
+            var wrong = com.xfive.live.lyrics.LyricsFinder.find("Someone", "Other Song", 200_000L, false, false, true);
+            check("finder: lagu lain tidak mendapat lirik yang salah", wrong.text() == null);
+            var far = com.xfive.live.lyrics.LyricsFinder.find("Adele", "Hello", 100_000L, false, false, true);
+            check("finder: durasi beda jauh (100 dtk vs 205 dtk) -> tidak dipakai", far.text() == null);
+        } finally {
+            com.xfive.live.lyrics.LrclibFetcher.base = old;
+            srv.stop(0);
+        }
+
+        // Pencarian terakhir
+        java.util.List<String> rs = new java.util.ArrayList<>();
+        com.xfive.live.config.RecentSearches.add(rs, "  tulus  ");
+        com.xfive.live.config.RecentSearches.add(rs, "hindia");
+        com.xfive.live.config.RecentSearches.add(rs, "TULUS");
+        check("pencarian terakhir: terbaru di depan, tanpa kembar", rs.equals(java.util.List.of("TULUS", "hindia")));
+        check("pencarian terakhir: 1 huruf diabaikan", !com.xfive.live.config.RecentSearches.add(rs, "a") && rs.size() == 2);
+        for (int i = 0; i < 12; i++) {
+            com.xfive.live.config.RecentSearches.add(rs, "lagu " + i);
+        }
+        check("pencarian terakhir: maksimal 8", rs.size() == 8 && rs.get(0).equals("lagu 11"));
+    }
+
+    private static String jsonString(String s) {
+        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"";
     }
 }

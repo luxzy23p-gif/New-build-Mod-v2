@@ -414,7 +414,8 @@ public final class XFiveLiveClient implements ClientModInitializer {
             pendingLyrics = null;
             if (ready.generation == lyricsGeneration) {
                 LYRICS.load(ready.text);
-                lyricsNote = "Synced lyrics found";
+                lyricsNote = LYRICS.isEstimated() ? "Lyrics found, timing estimated. Use the +/- next to the player to adjust."
+                        : "Synced lyrics found";
                 MUSIC.setStatus("Lirik ditemukan.");
             }
         }
@@ -461,7 +462,7 @@ public final class XFiveLiveClient implements ClientModInitializer {
             }
             com.xfive.live.lyrics.LrclibFetcher.Result found =
                     com.xfive.live.lyrics.LyricsFinder.find(track.artist(), track.title(), dur, CONFIG.betterLyrics,
-                            CONFIG.moreLyricSources);
+                            CONFIG.moreLyricSources, CONFIG.lyricsEstimate);
             if (generation != lyricsGeneration) {
                 return;
             }
@@ -470,14 +471,17 @@ public final class XFiveLiveClient implements ClientModInitializer {
                 lyricsNote = found.reason().isEmpty() ? "No synced lyrics found for this song." : found.reason();
                 return;
             }
-            try {
-                Path dir = FabricLoader.getInstance().getGameDir().resolve(LYRICS_FOLDER);
-                Files.createDirectories(dir);
-                Files.writeString(dir.resolve(
-                        com.xfive.live.lyrics.LrclibFetcher.fileStem(track.artist(), track.title()) + ".lrc"),
-                        text, StandardCharsets.UTF_8);
-            } catch (IOException | RuntimeException ignored) {
-                // gagal menyimpan cache, lirik tetap ditampilkan untuk lagu ini
+            boolean estimated = com.xfive.live.lyrics.PlainLyrics.isEstimated(text);
+            if (!estimated) { // lirik perkiraan tidak disimpan, supaya versi bersinkron asli bisa menggantikannya nanti
+                try {
+                    Path dir = FabricLoader.getInstance().getGameDir().resolve(LYRICS_FOLDER);
+                    Files.createDirectories(dir);
+                    Files.writeString(dir.resolve(
+                            com.xfive.live.lyrics.LrclibFetcher.fileStem(track.artist(), track.title()) + ".lrc"),
+                            text, StandardCharsets.UTF_8);
+                } catch (IOException | RuntimeException ignored) {
+                    // gagal menyimpan cache, lirik tetap ditampilkan untuk lagu ini
+                }
             }
             pendingLyrics = new PendingLyrics(generation, text);
         });

@@ -17,7 +17,12 @@ public final class HitCharts {
     private HitCharts() {
     }
 
-    public record Hit(String name, String artist) {
+    /** year = tahun rilis (0 jika tidak diketahui). */
+    public record Hit(String name, String artist, int year) {
+        public Hit(String name, String artist) {
+            this(name, artist, 0);
+        }
+
         /** Kata kunci pencarian: judul lalu artis utama. */
         public String query() {
             return name + " " + firstArtist(artist);
@@ -51,12 +56,70 @@ public final class HitCharts {
                 if (name == null || name.isBlank()) {
                     continue;
                 }
-                out.add(new Hit(name.strip(), artist == null ? "" : artist.strip()));
+                out.add(new Hit(name.strip(), artist == null ? "" : artist.strip(), yearOf(MiniJson.str(r.get("releaseDate")))));
             }
         } catch (IllegalArgumentException e) {
             throw new DownloadException("Chart answer was not understood", false);
         }
         return out;
+    }
+
+    /** Tahun dari tanggal rilis "2026-05-22" (0 jika tidak terbaca). */
+    static int yearOf(String date) {
+        if (date == null || date.length() < 4) {
+            return 0;
+        }
+        try {
+            int y = Integer.parseInt(date.substring(0, 4));
+            return y >= 1900 && y <= 2100 ? y : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /**
+     * Tangga satu tahun: gabungan beberapa tangga negara, hanya lagu yang dirilis pada tahun itu,
+     * diselang-seling menurut peringkat (peringkat 1 tiap negara dulu), tanpa lagu kembar.
+     */
+    public static List<Hit> mergeYear(List<List<Hit>> charts, int year, int max) {
+        List<Hit> out = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        int longest = 0;
+        for (List<Hit> c : charts) {
+            longest = Math.max(longest, c.size());
+        }
+        for (int rank = 0; rank < longest && out.size() < max; rank++) {
+            for (List<Hit> c : charts) {
+                if (rank >= c.size() || out.size() >= max) {
+                    continue;
+                }
+                Hit h = c.get(rank);
+                if (h.year() != year) {
+                    continue;
+                }
+                if (seen.add(norm(h.name()) + "|" + norm(firstArtist(h.artist())))) {
+                    out.add(h);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Memuat tangga tahun dari beberapa negara (yang gagal dilewati; semua gagal = kesalahan). */
+    public static List<Hit> loadYear(int year, List<String> countries, int perCountry, int max) throws IOException {
+        List<List<Hit>> all = new ArrayList<>();
+        IOException last = null;
+        for (String c : countries) {
+            try {
+                all.add(load(c, perCountry));
+            } catch (IOException e) {
+                last = e;
+            }
+        }
+        if (all.isEmpty() && last != null) {
+            throw last;
+        }
+        return mergeYear(all, year, max);
     }
 
     static String firstArtist(String artist) {

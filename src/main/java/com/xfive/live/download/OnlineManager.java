@@ -43,10 +43,18 @@ public final class OnlineManager implements OnlineQueue {
     }
 
     /** Tangga lagu satu negara (Apple Music "Most Played"). */
-    public record Chart(String id, String title, String country, int color) {
+    public record Chart(String id, String title, String country, int color, int year) {
+        public Chart(String id, String title, String country, int color) {
+            this(id, title, country, color, 0);
+        }
     }
 
+    /** Negara yang digabung untuk tangga tahun (Indonesia, barat, Inggris, Korea). */
+    static final List<String> YEAR_COUNTRIES = List.of("id", "us", "gb", "kr");
+
     public static final List<Chart> CHARTS = List.of(
+            new Chart("y2026", "Top 2026", "2026", 0xF43F5E, 2026),
+            new Chart("y2027", "Top 2027", "2027", 0xA855F7, 2027),
             new Chart("id", "Top Indonesia", "ID", 0xE0364C),
             new Chart("us", "Top USA", "US", 0x3B82F6),
             new Chart("gb", "Top UK", "GB", 0x8B5CF6),
@@ -608,10 +616,15 @@ public final class OnlineManager implements OnlineQueue {
         version.incrementAndGet();
         Thread t = new Thread(() -> {
             try {
-                List<HitCharts.Hit> hits = HitCharts.load(c.id(), CHART_SIZE);
+                List<HitCharts.Hit> hits = c.year() > 0
+                        ? HitCharts.loadYear(c.year(), YEAR_COUNTRIES, 100, CHART_SIZE)
+                        : HitCharts.load(c.id(), CHART_SIZE);
                 st.hits = hits;
                 st.loadedAt = System.currentTimeMillis();
-                st.message = hits.isEmpty() ? "This chart is empty right now." : "";
+                st.message = hits.isEmpty()
+                        ? (c.year() > 0 ? "No songs released in " + c.year() + " in the charts yet. It fills in by itself."
+                                : "This chart is empty right now.")
+                        : "";
             } catch (IOException | RuntimeException e) {
                 st.message = "Could not load: " + (e.getMessage() == null ? "no internet?" : e.getMessage());
             }

@@ -16,7 +16,12 @@ public final class LyricsPicker {
     /** Selisih durasi terbesar (detik) yang masih dianggap versi lagu yang sama. */
     public static final double MAX_DIFF_SEC = 4.0;
 
-    public record Candidate(String title, String artist, double durationSec, boolean instrumental, String synced) {
+    /** plain = lirik biasa tanpa waktu (boleh null). */
+    public record Candidate(String title, String artist, double durationSec, boolean instrumental, String synced,
+                            String plain) {
+        public Candidate(String title, String artist, double durationSec, boolean instrumental, String synced) {
+            this(title, artist, durationSec, instrumental, synced, null);
+        }
     }
 
     private LyricsPicker() {
@@ -48,7 +53,7 @@ public final class LyricsPicker {
                 dur = n.doubleValue();
             }
             out.add(new Candidate(MiniJson.str(m.get("trackName")), MiniJson.str(m.get("artistName")), dur,
-                    Boolean.TRUE.equals(inst), synced));
+                    Boolean.TRUE.equals(inst), synced, MiniJson.str(m.get("plainLyrics"))));
         }
         return out;
     }
@@ -183,7 +188,7 @@ public final class LyricsPicker {
      * Judul dan artis cocok. Keringanan yang aman: (1) nama file tertukar "Judul - Artis", (2) artis beda ejaan atau
      * aksara tetapi judulnya sama persis (minimal 4 huruf) dan durasinya selisih paling banyak 2 detik.
      */
-    private static boolean titleArtistOk(Candidate c, String title, String artist, double diff) {
+    static boolean titleArtistOk(Candidate c, String title, String artist, double diff) {
         boolean t = sameTitle(title, c.title());
         if (t && sameArtist(artist, c.artist())) {
             return true;

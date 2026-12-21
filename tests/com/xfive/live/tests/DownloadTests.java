@@ -206,6 +206,23 @@ final class DownloadTests {
         ok("chart parse", hits.size() == 3 && hits.get(0).name().equals("Stuck") && hits.get(1).artist().equals("Tulus"));
         ok("chart query uses first artist", "BbY WOW KAROL G".equals(hits.get(2).query()) && "Stuck LANY".equals(hits.get(0).query()));
         ok("chart url", "https://rss.marketingtools.apple.com/api/v2/id/music/most-played/25/songs.json".equals(HitCharts.url("id", 25)));
+        String yj = "{\"feed\":{\"results\":[{\"name\":\"A\",\"artistName\":\"X\",\"releaseDate\":\"2026-05-22\"},"
+                + "{\"name\":\"B\",\"artistName\":\"Y\",\"releaseDate\":\"2025-10-10\"},{\"name\":\"C\",\"artistName\":\"Z\"},"
+                + "{\"name\":\"D\",\"artistName\":\"W\",\"releaseDate\":\"2027-01-02\"}]}}";
+        List<HitCharts.Hit> yh = HitCharts.parse(yj);
+        ok("chart parse: tahun rilis dibaca", yh.get(0).year() == 2026 && yh.get(1).year() == 2025 && yh.get(2).year() == 0
+                && yh.get(3).year() == 2027);
+        List<HitCharts.Hit> idc = List.of(new HitCharts.Hit("A", "X", 2026), new HitCharts.Hit("B", "Y", 2025),
+                new HitCharts.Hit("E", "Q", 2026));
+        List<HitCharts.Hit> usc = List.of(new HitCharts.Hit("F", "R", 2026), new HitCharts.Hit("A", "X", 2026),
+                new HitCharts.Hit("G", "S", 2024));
+        List<HitCharts.Hit> y26 = HitCharts.mergeYear(List.of(idc, usc), 2026, 50);
+        ok("tangga tahun: hanya 2026, selang-seling per peringkat, tanpa kembar",
+                y26.size() == 3 && y26.get(0).name().equals("A") && y26.get(1).name().equals("F") && y26.get(2).name().equals("E"));
+        ok("tangga tahun: batas jumlah", HitCharts.mergeYear(List.of(idc, usc), 2026, 2).size() == 2);
+        ok("tangga tahun 2027 kosong jika belum ada lagu rilis 2027", HitCharts.mergeYear(List.of(idc, usc), 2027, 50).isEmpty());
+        ok("daftar tangga: Top 2026 dan Top 2027 ada paling depan", OnlineManager.CHARTS.get(0).year() == 2026
+                && OnlineManager.CHARTS.get(1).year() == 2027 && OnlineManager.chart("id").year() == 0);
         boolean c1 = false;
         try {
             HitCharts.parse("{\"x\":1}");

@@ -2,6 +2,7 @@ package com.xfive.live.gui;
 
 import com.xfive.live.XFiveLiveClient;
 import com.xfive.live.config.DeviceInfo;
+import com.xfive.live.config.RecentSearches;
 import com.xfive.live.config.Fonts;
 import com.xfive.live.config.SpecSheet;
 import com.xfive.live.config.Themes;
@@ -254,6 +255,154 @@ public final class ControlCenterScreen extends Screen {
         return page == Page.NOW || page == Page.FAVORITES || page == Page.CHARTS || page == Page.SEARCH;
     }
 
+    // ---- Search ala Spotify: chip lingkup, pencarian terakhir, jelajah ----
+
+    private int searchScope; // 0 semua, 1 online, 2 musik saya
+    private static final String[] SCOPES = {"All", "Online", "My music"};
+
+    private int[][] scopeRects() {
+        Font f = GlassPanelRenderer.font();
+        int y = subTop() + (wideSide ? 0 : 22) + 2;
+        int x = x0;
+        int[][] out = new int[SCOPES.length][];
+        for (int i = 0; i < SCOPES.length; i++) {
+            int w = GlassPanelRenderer.width(f, SCOPES[i]) + 14;
+            out[i] = new int[] {x, y, w, 16};
+            x += w + 4;
+        }
+        return out;
+    }
+
+    /** Tata letak layar Search saat kotak masih kosong: pencarian terakhir, lalu ubin jelajah. y relatif ke atas isi. */
+    private static final class SearchHome {
+        final List<String> recents = new ArrayList<>();
+        final List<int[]> chips = new ArrayList<>();
+        int[] clear;
+        int browseY;
+        final List<int[]> tiles = new ArrayList<>();
+        int total;
+    }
+
+    private boolean searchHomeActive() {
+        return page == Page.SEARCH && searchText.isBlank();
+    }
+
+    private SearchHome searchHome() {
+        SearchHome h = new SearchHome();
+        Font f = GlassPanelRenderer.font();
+        int y = 0;
+        h.recents.addAll(XFiveLiveClient.CONFIG.recentSearches);
+        if (!h.recents.isEmpty()) {
+            y = 14;
+            int x = x0;
+            for (String r : h.recents) {
+                int w = Math.min(x1 - x0, GlassPanelRenderer.width(f, r) + 14);
+                if (x + w > x1 && x > x0) {
+                    x = x0;
+                    y += 20;
+                }
+                h.chips.add(new int[] {x, y, w, 16});
+                x += w + 4;
+            }
+            y += 16 + 10;
+            String cl = "Clear";
+            int cw = GlassPanelRenderer.width(f, cl) + 8;
+            h.clear = new int[] {x1 - cw, -2, cw, 12};
+        }
+        h.browseY = y;
+        y += 14;
+        int n = homeCols();
+        int cw = homeCardW();
+        List<OnlineManager.Chart> cs = OnlineManager.CHARTS;
+        for (int i = 0; i < cs.size(); i++) {
+            h.tiles.add(new int[] {x0 + (i % n) * (cw + 8), y + (i / n) * (homeCardH() + 8), cw, homeCardH()});
+        }
+        h.total = y + ((cs.size() + n - 1) / n) * (homeCardH() + 8);
+        return h;
+    }
+
+    private void drawSearchHome(GuiGraphicsExtractor g, Font font, int accent, int mx, int my, boolean clip) {
+        SearchHome h = searchHome();
+        songScroll = Math.max(0, Math.min(maxItemScroll(), songScroll));
+        int top = contentTop();
+        int bot = contentBot();
+        int base = top - (int) Math.round(songScroll);
+        if (clip) {
+            g.enableScissor(x0 - 2, top, x1 + 2, bot);
+        }
+        if (!h.recents.isEmpty()) {
+            label(g, font, "RECENT SEARCHES", x0 + 2, base + 2);
+            boolean hc = in(mx, my, h.clear[0], base + h.clear[1] + 4, h.clear[2], h.clear[3] + 4);
+            GlassPanelRenderer.text(g, font, "Clear", h.clear[0] + 4, base + 2, hc ? 0xFFFFFF : 0x8F96A6);
+            for (int i = 0; i < h.chips.size(); i++) {
+                int[] c = h.chips.get(i);
+                int[] r = {c[0], base + c[1], c[2], c[3]};
+                if (r[1] + r[3] < top || r[1] > bot) {
+                    continue;
+                }
+                pill(g, font, r, GlassPanelRenderer.fit(font, h.recents.get(i), r[2] - 10), false,
+                        in(mx, my, r) && my >= top && my < bot, accent);
+            }
+        }
+        label(g, font, "BROWSE ALL", x0 + 2, base + h.browseY + 2);
+        List<OnlineManager.Chart> cs = OnlineManager.CHARTS;
+        for (int i = 0; i < cs.size(); i++) {
+            int[] t = h.tiles.get(i);
+            int[] r = {t[0], base + t[1], t[2], t[3]};
+            if (r[1] + r[3] < top || r[1] > bot) {
+                continue;
+            }
+            OnlineManager.Chart c = cs.get(i);
+            boolean hov = in(mx, my, r) && my >= top && my < bot;
+            Glass.roundRect(g, r[0], r[1], r[2], r[3], 10, a(c.color(), hov ? 0.95f : 0.80f),
+                    a(Themes.blend(c.color(), 0x000000, 0.5f), hov ? 0.95f : 0.80f));
+            GlassPanelRenderer.text(g, font, GlassPanelRenderer.fit(font, c.title(), r[2] - 12), r[0] + 8, r[1] + 7, 0xFFFFFF);
+            GlassPanelRenderer.text(g, font, c.year() > 0 ? "New hits of " + c.year() : c.country() + " hits",
+                    r[0] + 8, r[1] + 20, 0xE6E8EE);
+        }
+        if (clip) {
+            g.disableScissor();
+        }
+    }
+
+    private boolean tapSearchHome(double mx, double my) {
+        SearchHome h = searchHome();
+        int base = contentTop() - (int) Math.round(songScroll);
+        if (!h.recents.isEmpty()) {
+            if (in(mx, my, h.clear[0], base + h.clear[1] + 4, h.clear[2], h.clear[3] + 4)) {
+                XFiveLiveClient.CONFIG.recentSearches.clear();
+                XFiveLiveClient.CONFIG.save();
+                return true;
+            }
+            for (int i = 0; i < h.chips.size(); i++) {
+                int[] c = h.chips.get(i);
+                if (in(mx, my, c[0], base + c[1], c[2], c[3])) {
+                    runSearch(h.recents.get(i));
+                    return true;
+                }
+            }
+        }
+        for (int i = 0; i < h.tiles.size(); i++) {
+            int[] t = h.tiles.get(i);
+            if (in(mx, my, t[0], base + t[1], t[2], t[3])) {
+                chartId = OnlineManager.CHARTS.get(i).id();
+                goTo(Page.CHARTS);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Mengisi kotak cari dengan teks ini lalu langsung mencari. */
+    private void runSearch(String q) {
+        searchText = q;
+        if (songSearch != null) {
+            songSearch.setValue(q);
+        }
+        songScroll = 0;
+        submitSearch();
+    }
+
     private int[] filterRect() {
         int right = segRect()[0] - 6;
         int w = Math.min(112, right - x0 - 70);
@@ -270,7 +419,7 @@ public final class ControlCenterScreen extends Screen {
             case SETTINGS -> 22;
             case CHARTS -> chipsHeight() + 4;
             case NOW -> 22;
-            case SEARCH -> wideSide ? 0 : 22;
+            case SEARCH -> (wideSide ? 0 : 22) + 20;
             default -> 0;
         };
     }
@@ -882,9 +1031,15 @@ public final class ControlCenterScreen extends Screen {
                 OnlineManager.Chart c = OnlineManager.CHARTS.get(i);
                 pill(g, font, cr[i], shortChart(c), c.id().equals(chartId), in(mx, my, cr[i]), accent);
             }
-        } else if (page == Page.SEARCH && !wideSide) {
-            Glass.roundRect(g, x0, subTop(), x1 - x0, 18, 9, a(0xFFFFFF, 0.09f));
-            icon(g, IC_SEARCH, x0 + 6, subTop() + 5, 0xFF8A909C);
+        } else if (page == Page.SEARCH) {
+            if (!wideSide) {
+                Glass.roundRect(g, x0, subTop(), x1 - x0, 18, 9, a(0xFFFFFF, 0.09f));
+                icon(g, IC_SEARCH, x0 + 6, subTop() + 5, 0xFF8A909C);
+            }
+            int[][] sc = scopeRects();
+            for (int i = 0; i < sc.length; i++) {
+                pill(g, font, sc[i], SCOPES[i], i == searchScope, in(mx, my, sc[i]), accent);
+            }
         } else if (page == Page.NOW) {
             int[] pill = sourcePill();
             Glass.roundRect(g, pill[0], pill[1], pill[2], pill[3], 9, a(0xFFFFFF, 0.09f));
@@ -932,6 +1087,7 @@ public final class ControlCenterScreen extends Screen {
         s = s * 31 + searchText.strip().hashCode();
         s = s * 31 + page.ordinal();
         s = s * 31 + chartId.hashCode();
+        s = s * 31 + searchScope;
         s = s * 31 + c.favoriteMusic.size();
         s = s * 31 + c.favoriteOnline.size();
         s = s * 31 + (XFiveLiveClient.MUSIC.isOnline() ? 1 : 0);
@@ -996,9 +1152,11 @@ public final class ControlCenterScreen extends Screen {
             case SEARCH -> {
                 String sq = searchText.strip().toLowerCase(Locale.ROOT);
                 if (!sq.isEmpty()) {
-                    addLocalMatching(out, sq, q);
+                    if (searchScope != 1) {
+                        addLocalMatching(out, sq, q);
+                    }
                     List<Song> found = new ArrayList<>();
-                    if (sq.equals(on.searchQuery().toLowerCase(Locale.ROOT))) {
+                    if (searchScope != 2 && sq.equals(on.searchQuery().toLowerCase(Locale.ROOT))) {
                         for (Song s : on.results()) {
                             if (hit(q, s.title(), s.artist())) {
                                 found.add(s);
@@ -1120,6 +1278,9 @@ public final class ControlCenterScreen extends Screen {
     private int gridCardH() { return gridCardW() + 24; }
 
     private double maxItemScroll() {
+        if (searchHomeActive()) {
+            return Math.max(0, searchHome().total - (contentBot() - contentTop()));
+        }
         int n = items.size();
         int total;
         if (gridMode) {
@@ -1163,6 +1324,10 @@ public final class ControlCenterScreen extends Screen {
     }
 
     private void drawItems(GuiGraphicsExtractor g, Font font, int accent, int mx, int my, boolean clip) {
+        if (searchHomeActive()) {
+            drawSearchHome(g, font, accent, mx, my, clip);
+            return;
+        }
         ensureItems();
         refreshCurrentKeys();
         int top = listTop();
@@ -1323,6 +1488,9 @@ public final class ControlCenterScreen extends Screen {
     }
 
     private boolean tapItems(double mx, double my) {
+        if (searchHomeActive()) {
+            return tapSearchHome(mx, my);
+        }
         int idx = itemAt(mx, my);
         if (idx < 0) {
             return false;
@@ -1343,6 +1511,9 @@ public final class ControlCenterScreen extends Screen {
         } else {
             XFiveLiveClient.playUiSound();
             it.play.run();
+            if (page == Page.SEARCH && RecentSearches.add(XFiveLiveClient.CONFIG.recentSearches, searchText)) {
+                XFiveLiveClient.CONFIG.save();
+            }
         }
         itemsSig = Long.MIN_VALUE;
         return true;
@@ -1409,7 +1580,7 @@ public final class ControlCenterScreen extends Screen {
         GlassPanelRenderer.text(g, font, "Play hits", pr[0] + 24, pr[1] + 5, 0x1F2023);
 
         int ly = base + homeHeroH() + 10;
-        label(g, font, "TOP CHARTS BY COUNTRY", x0 + 2, ly);
+        label(g, font, "TOP CHARTS", x0 + 2, ly);
         List<OnlineManager.Chart> cs = OnlineManager.CHARTS;
         for (int i = 0; i < cs.size(); i++) {
             int[] r = homeCard(i, base);
@@ -1495,6 +1666,52 @@ public final class ControlCenterScreen extends Screen {
         r[6] = new int[] {x0 + 10 + 28, pcY + PLAYER_H - 14, w - 20 - 56, 12};
         r[7] = new int[] {vol ? r[5][0] - 34 : x1 - 10 - 16, cy - 8, 16, 16};
         return r;
+    }
+
+    private static final int SYNC_STEP_MS = 100;
+    private static final int SYNC_MAX_MS = 3000;
+
+    /** Kotak penyesuai sinkron lirik di pojok kanan atas bar pemutar: 0 seluruhnya, 1 minus, 2 nilai, 3 plus. */
+    private int[][] syncRects() {
+        int w = 108;
+        int x = x1 - 10 - w;
+        int y = pcY + 1;
+        return new int[][] {
+                {x, y, w, 11},
+                {x + w - 70, y, 14, 11},
+                {x + w - 56, y, 42, 11},
+                {x + w - 14, y, 14, 11}};
+    }
+
+    private boolean syncVisible() {
+        return XFiveLiveClient.MUSIC.currentTrack() != null || XFiveLiveClient.ONLINE.nowEntry() != null;
+    }
+
+    private void nudgeSync(int deltaMs) {
+        XFiveConfig c = XFiveLiveClient.CONFIG;
+        c.lyricsOffsetMs = deltaMs == 0 ? 0 : Math.max(-SYNC_MAX_MS, Math.min(SYNC_MAX_MS, c.lyricsOffsetMs + deltaMs));
+        c.save();
+    }
+
+    private void drawSyncPill(GuiGraphicsExtractor g, Font font, int accent, int mx, int my) {
+        int[][] s = syncRects();
+        int off = XFiveLiveClient.CONFIG.lyricsOffsetMs;
+        Glass.roundRect(g, s[0][0], s[0][1], s[0][2], s[0][3], 5, a(0xFFFFFF, 0.08f));
+        GlassPanelRenderer.text(g, font, "Lyrics", s[0][0] + 5, s[0][1] + 2, 0xB4BAC8);
+        String[] sym = {"-", null, "+"};
+        for (int k = 0; k < 3; k += 2) {
+            int[] b = s[k == 0 ? 1 : 3];
+            boolean hov = in(mx, my, b);
+            if (hov || pressedKey.equals(k == 0 ? "syncm" : "syncp")) {
+                Glass.roundRect(g, b[0], b[1], b[2], b[3], 4, a(accent, 0.55f));
+            }
+            GlassPanelRenderer.text(g, font, sym[k], b[0] + (b[2] - GlassPanelRenderer.width(font, sym[k])) / 2, b[1] + 2, 0xFFFFFF);
+        }
+        String v = (off > 0 ? "+" : "") + off + "ms";
+        int[] vb = s[2];
+        boolean hov = in(mx, my, vb);
+        GlassPanelRenderer.text(g, font, v, vb[0] + (vb[2] - GlassPanelRenderer.width(font, v)) / 2, vb[1] + 2,
+                off == 0 ? (hov ? 0xFFFFFF : 0x9AA1AF) : accent);
     }
 
     /** Lagu yang sedang aktif: {judul, artis, kunci lagu, true bila lagu online}; bisa kosong. */
@@ -1605,6 +1822,10 @@ public final class ControlCenterScreen extends Screen {
         g.fill(r[3][0] + 10, r[3][1] + 3, r[3][0] + 12, r[3][1] + 13, white);
         drawBtnBg(g, r[4], mx, my, "shuffle");
         icon(g, IC_SHUFFLE, r[4][0] + 3, r[4][1] + 4, c.shuffle ? (0xFF000000 | accent) : 0xFF8A8E98);
+
+        if (syncVisible()) {
+            drawSyncPill(g, font, accent, mx, my);
+        }
 
         // hati (suka) lagu yang sedang diputar
         drawBtnBg(g, r[7], mx, my, "heart");
@@ -2237,6 +2458,8 @@ public final class ControlCenterScreen extends Screen {
                     out.add(toggle("Also search Better Lyrics", () -> c.betterLyrics, () -> c.betterLyrics = !c.betterLyrics));
                     out.add(toggle("Also search NetEase + Kugou", () -> c.moreLyricSources,
                             () -> c.moreLyricSources = !c.moreLyricSources));
+                    out.add(toggle("Estimate timing if no synced", () -> c.lyricsEstimate,
+                            () -> c.lyricsEstimate = !c.lyricsEstimate));
                     out.add(cycle("Lyric style", () -> c.lyricsPill ? "Notch pill" : "Floating",
                             () -> c.lyricsPill = !c.lyricsPill));
                     out.add(cycle("Lyric animation", () -> LyricStyle.NAMES[LyricStyle.indexOf(c.lyricsAnim)],
@@ -2573,6 +2796,23 @@ public final class ControlCenterScreen extends Screen {
                 return true;
             }
         }
+        if (syncVisible()) {
+            int[][] sr = syncRects();
+            if (in(mx, my, sr[1])) {
+                pressedKey = "syncm";
+                nudgeSync(-SYNC_STEP_MS);
+                return true;
+            }
+            if (in(mx, my, sr[3])) {
+                pressedKey = "syncp";
+                nudgeSync(SYNC_STEP_MS);
+                return true;
+            }
+            if (in(mx, my, sr[2])) {
+                nudgeSync(0);
+                return true;
+            }
+        }
         if (in(mx, my, pr[7])) {
             pressedKey = "heart";
             toggleCurrentFavorite();
@@ -2599,6 +2839,17 @@ public final class ControlCenterScreen extends Screen {
             for (int i = 0; i < tr.length; i++) {
                 if (in(mx, my, tr[i])) {
                     goToTab(Tab.values()[i]);
+                    return true;
+                }
+            }
+        }
+        if (page == Page.SEARCH) {
+            int[][] sc = scopeRects();
+            for (int i = 0; i < sc.length; i++) {
+                if (in(mx, my, sc[i])) {
+                    searchScope = i;
+                    songScroll = 0;
+                    itemsSig = Long.MIN_VALUE;
                     return true;
                 }
             }

@@ -40,6 +40,8 @@ public final class XFiveConfig {
     public final Set<String> favoriteMusic = new LinkedHashSet<>();
     /** Lagu online favorit (tanpa unduh): satu baris per lagu, lihat download.FavoriteSongs. */
     public final java.util.List<String> favoriteOnline = new java.util.ArrayList<>();
+    /** Pencarian lagu terakhir (terbaru di depan), lihat config.RecentSearches. */
+    public final java.util.List<String> recentSearches = new java.util.ArrayList<>();
 
     // Lyrics
     public boolean enableLyrics = true;
@@ -49,6 +51,8 @@ public final class XFiveConfig {
     public boolean betterLyrics = true;
     /** Cari juga di NetEase dan Kugou kalau LRCLIB tidak punya lagunya. */
     public boolean moreLyricSources = true;
+    /** Lagu tanpa lirik bersinkron: pakai lirik biasa dengan waktu perkiraan, supaya semua lagu punya lirik. */
+    public boolean lyricsEstimate = true;
     /** Link overlay SociaBuzz yang ditempel pemain (kosong = belum diisi). */
     public String overlayAlert = "";
     public String overlayMedia = "";
@@ -153,11 +157,16 @@ public final class XFiveConfig {
         for (String item : p.getProperty("music.favoriteOnline", "").split("\\r?\\n")) {
             if (!item.isBlank()) favoriteOnline.add(item.strip());
         }
+        recentSearches.clear();
+        for (String item : p.getProperty("search.recent", "").split("\\r?\\n")) {
+            if (!item.isBlank() && recentSearches.size() < RecentSearches.MAX) recentSearches.add(item.strip());
+        }
 
         enableLyrics = bool(p, "lyrics.enable", enableLyrics);
         autoLyrics = bool(p, "lyrics.auto", autoLyrics);
         betterLyrics = bool(p, "lyrics.betterlyrics", betterLyrics);
         moreLyricSources = bool(p, "lyrics.more", moreLyricSources);
+        lyricsEstimate = bool(p, "lyrics.estimate", lyricsEstimate);
         overlayAlert = clean(com.xfive.live.donate.OverlayLink.normalize(p.getProperty("donation.link.alert", "")));
         overlayMedia = clean(com.xfive.live.donate.OverlayLink.normalize(p.getProperty("donation.link.media", "")));
         overlaySong = clean(com.xfive.live.donate.OverlayLink.normalize(p.getProperty("donation.link.song", "")));
@@ -223,11 +232,13 @@ public final class XFiveConfig {
         put(p, "music.shuffle", shuffle);
         put(p, "music.favorites", String.join("\n", favoriteMusic));
         put(p, "music.favoriteOnline", String.join("\n", favoriteOnline));
+        put(p, "search.recent", String.join("\n", recentSearches));
 
         put(p, "lyrics.enable", enableLyrics);
         put(p, "lyrics.auto", autoLyrics);
         put(p, "lyrics.betterlyrics", betterLyrics);
         put(p, "lyrics.more", moreLyricSources);
+        put(p, "lyrics.estimate", lyricsEstimate);
         put(p, "donation.link.alert", overlayAlert);
         put(p, "donation.link.media", overlayMedia);
         put(p, "donation.link.song", overlaySong);

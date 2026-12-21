@@ -11,10 +11,17 @@ public final class LyricsManager {
     private List<LyricLine> lines = List.of();
 
     private boolean manual;
+    private boolean estimated;
 
     public void load(String lrcText) {
         lines = LrcParser.parse(lrcText);
         manual = LyricsChoices.isMarked(lrcText);
+        estimated = PlainLyrics.isEstimated(lrcText);
+    }
+
+    /** true jika waktu lirik ini hanya perkiraan (lirik biasa yang disebar ke seluruh lagu). */
+    public boolean isEstimated() {
+        return estimated && !lines.isEmpty();
     }
 
     /** true jika lirik ini dipilih sendiri oleh pemain (tidak boleh dibuang oleh pemeriksaan otomatis). */
@@ -40,6 +47,7 @@ public final class LyricsManager {
     public void clear() {
         lines = List.of();
         manual = false;
+        estimated = false;
     }
 
     public List<LyricLine> lines() {

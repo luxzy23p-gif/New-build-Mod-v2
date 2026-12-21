@@ -16,6 +16,26 @@ public final class LyricsFinder {
     /** moreSources = ikut mencari di NetEase dan Kugou kalau LRCLIB (dan Better Lyrics) tidak punya. */
     public static LrclibFetcher.Result find(String artist, String title, long durationMs, boolean useBetterLyrics,
                                             boolean moreSources) {
+        return find(artist, title, durationMs, useBetterLyrics, moreSources, false);
+    }
+
+    /**
+     * estimate = kalau tidak ada lirik bersinkron di mana pun, pakai lirik biasa (tanpa waktu) dari LRCLIB dan
+     * sebarkan waktunya ke seluruh lagu (perkiraan; bisa digeser dengan Lyrics sync).
+     */
+    public static LrclibFetcher.Result find(String artist, String title, long durationMs, boolean useBetterLyrics,
+                                            boolean moreSources, boolean estimate) {
+        LrclibFetcher.Result r = findSynced(artist, title, durationMs, useBetterLyrics, moreSources);
+        if (r.text() != null || !estimate || durationMs <= 0L || title == null || title.isBlank()) {
+            return r;
+        }
+        LrclibFetcher.Candidates got = LrclibFetcher.candidates(artist, title);
+        String est = PlainLyrics.estimatedLrc(PlainLyrics.bestPlain(got.list(), title, artist, durationMs), durationMs);
+        return est == null ? r : new LrclibFetcher.Result(est, "");
+    }
+
+    private static LrclibFetcher.Result findSynced(String artist, String title, long durationMs,
+                                                   boolean useBetterLyrics, boolean moreSources) {
         LrclibFetcher.Result first = LrclibFetcher.fetchDetailed(artist, title, durationMs);
         if (first.text() != null || durationMs <= 0L || title == null || title.isBlank()) {
             return first;
